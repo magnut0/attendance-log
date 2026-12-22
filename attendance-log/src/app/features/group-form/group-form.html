@@ -45,6 +45,9 @@
               (ngModelChange)="updateStudent(i, 'patronymic', $event)"
             />
           </mat-form-field>
+          <span class="attendance-percent" matTooltip="Процент посещённых занятий">
+            {{ student.attendancePercent ?? 0 }}%
+          </span>
           <button mat-icon-button color="warn" (click)="removeStudent(i)" matTooltip="Удалить студента">
             <mat-icon>delete</mat-icon>
           </button>

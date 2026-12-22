@@ -14,6 +14,7 @@
     <thead>
       <tr>
         <th></th>
+        <th class="percent-head" matTooltip="Процент посещения всех пар">% посещения всех пар</th>
         <th class="master-head"></th>
         @for (time of times; track time) {
           <th class="time-head" [class.disabled-col]="slotDisabled(time)">
@@ -32,6 +33,7 @@
       @for (student of sortedStudents(); track student.id) {
         <tr [class.no-attendance]="isDayAccounted() && hasNoAttendance(student.id)">
           <td class="name-cell">{{ displayName(student) }}</td>
+          <td class="percent-cell">{{ student.attendancePercent ?? 0 }}%</td>
           <td class="master-cell">
             <button
               type="button"

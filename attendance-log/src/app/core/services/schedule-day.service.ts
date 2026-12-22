@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { doc, onSnapshot, setDoc, updateDoc, writeBatch, query, collection, where, getDoc, getDocs, runTransaction, type Firestore } from 'firebase/firestore';
 import { Observable } from 'rxjs';
-import { ScheduleDay, AttendanceEntry, AttendanceRecord, DayFlags } from '../models';
+import { ScheduleDay, AttendanceEntry, AttendanceRecord, DayFlags, TIME_SLOTS } from '../models';
+import { computeAttendancePercents, type PercentDay } from '../utils/attendance-percent';
 import { db } from './firestore';
 import { AuthService } from './auth.service';
 import { UserProfileService } from './user-profile.service';
@@ -95,6 +96,36 @@ export class ScheduleDayService {
     });
   }
 
+  async recalculateAttendancePercents(groupId: string): Promise<void> {
+    const [daysSnap, studentsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'scheduleDays'), where('studentGroupId', '==', groupId))),
+      getDocs(query(collection(db, 'students'), where('studentGroupId', '==', groupId))),
+    ]);
+    const studentIds = studentsSnap.docs.map((d) => d.id);
+    if (!studentIds.length) {
+      return;
+    }
+    const percents = computeAttendancePercents(
+      daysSnap.docs.map((d) => d.data() as PercentDay),
+      studentIds,
+      TIME_SLOTS,
+    );
+    const updates = studentsSnap.docs
+      .map((d) => ({ ref: d.ref, percent: percents.get(d.id) ?? 0, current: d.data()['attendancePercent'] }))
+      .filter((u) => u.current !== u.percent);
+    for (let i = 0; i < updates.length; i += 400) {
+      const batch = writeBatch(db);
+      updates.slice(i, i + 400).forEach((u) => batch.update(u.ref, { attendancePercent: u.percent }));
+      await batch.commit();
+    }
+  }
+
+  private syncPercents(groupId: string): void {
+    void this.recalculateAttendancePercents(groupId).catch((err) =>
+      console.error('recalculateAttendancePercents failed:', err),
+    );
+  }
+
   async toggleTimeSlot(groupId: string, date: string, timeSlot: string): Promise<void> {
     const ref = dayRef(groupId, date);
     await runTransaction(db, async (t) => {
@@ -115,6 +146,7 @@ export class ScheduleDayService {
         { merge: true },
       );
     }).catch((err) => console.error('toggleTimeSlot failed:', err));
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -157,6 +189,7 @@ export class ScheduleDayService {
         { merge: true },
       );
     }).catch((err) => console.error('toggleAttendance failed:', err));
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -208,6 +241,7 @@ export class ScheduleDayService {
         { merge: true },
       );
     }).catch((err) => console.error('setAttendanceForSlots failed:', err));
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -254,6 +288,7 @@ export class ScheduleDayService {
       attendance: merged,
     });
     await batch.commit();
+    await this.recalculateAttendancePercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -265,6 +300,7 @@ export class ScheduleDayService {
       await this.initDay(groupId, date);
     }
     await updateDoc(ref, { accounted: !accounted });
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -276,6 +312,7 @@ export class ScheduleDayService {
       await this.initDay(groupId, date);
     }
     await updateDoc(ref, { transferred: !transferred });
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 
@@ -323,6 +360,7 @@ export class ScheduleDayService {
     }
 
     await batch.commit();
+    this.syncPercents(groupId);
     this.touchAttendanceUpdate();
   }
 }

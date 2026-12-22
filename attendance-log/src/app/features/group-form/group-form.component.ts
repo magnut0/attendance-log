@@ -10,8 +10,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { MatSelectModule } from '@angular/material/select';
 import { MatListModule } from '@angular/material/list';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { StudentGroupService } from '../../core/services/student-group.service';
 import { StudentService } from '../../core/services/student.service';
+import { ScheduleDayService } from '../../core/services/schedule-day.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { UserProfileService } from '../../core/services/user-profile.service';
 import type { UserProfile } from '../../core/models';
@@ -22,6 +24,7 @@ interface StudentFormItem {
   firstName: string;
   lastName: string;
   patronymic: string;
+  attendancePercent?: number;
 }
 
 @Component({
@@ -37,6 +40,7 @@ interface StudentFormItem {
     MatCardModule,
     MatSelectModule,
     MatListModule,
+    MatTooltipModule,
   ],
   templateUrl: './group-form.html',
   styleUrls: ['./group-form.scss'],
@@ -46,6 +50,7 @@ export class GroupFormComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private groupsService = inject(StudentGroupService);
   private studentsService = inject(StudentService);
+  private schedule = inject(ScheduleDayService);
   private settings = inject(SettingsService);
   private userProfileService = inject(UserProfileService);
 
@@ -120,6 +125,7 @@ export class GroupFormComponent implements OnInit, OnDestroy {
               firstName: s.firstName,
               lastName: s.lastName,
               patronymic: s.patronymic,
+              attendancePercent: s.attendancePercent,
             }))
             .sort((a, b) => a.lastName.localeCompare(b.lastName)),
         );
@@ -165,10 +171,12 @@ export class GroupFormComponent implements OnInit, OnDestroy {
         const groupId = this.editingId()!;
         await this.groupsService.update(groupId, { name: this.groupName().trim() });
         await this.saveStudents(groupId);
+        await this.schedule.recalculateAttendancePercents(groupId);
       } else {
         const groupId = await this.groupsService.create(this.groupName().trim());
         await this.saveStudents(groupId);
         await this.settings.generateMonthSettingsForGroup(groupId, new Date());
+        await this.schedule.recalculateAttendancePercents(groupId);
       }
       this.router.navigate(['/']);
     } catch (e) {
@@ -217,6 +225,7 @@ export class GroupFormComponent implements OnInit, OnDestroy {
           firstName: item.firstName.trim(),
           lastName: item.lastName.trim(),
           patronymic: item.patronymic.trim(),
+          attendancePercent: 0,
         });
       }
     }
@@ -242,6 +251,7 @@ export class GroupFormComponent implements OnInit, OnDestroy {
             firstName: s.firstName,
             lastName: s.lastName,
             patronymic: s.patronymic,
+            attendancePercent: s.attendancePercent,
           })),
         );
       });

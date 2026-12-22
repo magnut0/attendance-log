@@ -4,6 +4,7 @@ export interface Student {
   firstName: string;
   lastName: string;
   patronymic: string;
+  attendancePercent?: number;
 }
 
 export interface StudentGroup {
@@ -54,7 +55,7 @@ export interface UserProfile {
   lastAttendanceUpdateAt?: string;
 }
 
-export const TIME_SLOTS = ['8:30', '10:15', '12:10', '14:00', '15:45'] as const;
+export { TIME_SLOTS } from '../utils/attendance-percent';
 
 export interface DayFlags {
   accounted: boolean;
